@@ -3,6 +3,7 @@
 import feedparser
 import re
 import html
+import requests
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from config import (
@@ -36,6 +37,45 @@ def _is_recent(entry, hours: int = 48) -> bool:
     pub_date = _parse_date(entry)
     cutoff = datetime.now(timezone.utc) - timedelta(hours=hours)
     return pub_date > cutoff
+
+
+def _fetch_article_snippet(url: str, max_len: int = 200) -> str:
+    """기사 URL에서 본문 일부를 추출"""
+    try:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        resp = requests.get(url, headers=headers, timeout=8, allow_redirects=True)
+        resp.raise_for_status()
+        text = resp.text
+
+        # meta description 추출 시도
+        meta_match = re.search(
+            r'<meta\s+(?:[^>]*?\s+)?(?:name|property)\s*=\s*["\'](?:description|og:description)["\'][^>]*?\s+content\s*=\s*["\']([^"\']+)["\']',
+            text, re.IGNORECASE
+        )
+        if not meta_match:
+            meta_match = re.search(
+                r'<meta\s+content\s*=\s*["\']([^"\']+)["\'][^>]*?\s+(?:name|property)\s*=\s*["\'](?:description|og:description)["\']',
+                text, re.IGNORECASE
+            )
+
+        if meta_match:
+            desc = html.unescape(meta_match.group(1)).strip()
+            if len(desc) > 20:  # 너무 짧은 description 무시
+                return desc[:max_len]
+
+        # meta description이 없으면 <p> 태그에서 추출
+        paragraphs = re.findall(r"<p[^>]*>(.+?)</p>", text, re.DOTALL)
+        for p in paragraphs:
+            clean = _clean_html(p)
+            if len(clean) > 40:  # 의미 있는 길이의 문단만
+                return clean[:max_len]
+
+    except Exception:
+        pass
+
+    return ""
 
 
 def fetch_google_news(keywords: list[str], max_articles: int, lang: str = "en") -> list[dict]:
@@ -73,14 +113,21 @@ def fetch_google_news(keywords: list[str], max_articles: int, lang: str = "en") 
                 "link": entry.get("link", ""),
                 "source": source,
                 "published": _parse_date(entry),
-                "summary": _clean_html(entry.get("summary", "")),
+                "summary": "",  # 나중에 본문에서 추출
                 "keyword": keyword,
                 "lang": lang,
             })
 
     # 최신순 정렬 후 상위 N개
     articles.sort(key=lambda x: x["published"], reverse=True)
-    return articles[:max_articles]
+    articles = articles[:max_articles]
+
+    # 선정된 기사들의 본문 snippet 추출
+    for a in articles:
+        print(f"  📄 본문 추출 중: {a['title'][:40]}...")
+        a["summary"] = _fetch_article_snippet(a["link"])
+
+    return articles
 
 
 def fetch_global_news() -> list[dict]:
@@ -107,6 +154,10 @@ if __name__ == "__main__":
     print(f"\n=== 해외 뉴스 ({len(result['global'])}건) ===")
     for a in result["global"]:
         print(f"  [{a['source']}] {a['title']}")
+        if a["summary"]:
+            print(f"    → {a['summary'][:80]}")
     print(f"\n=== 국내 뉴스 ({len(result['korean'])}건) ===")
     for a in result["korean"]:
         print(f"  [{a['source']}] {a['title']}")
+        if a["summary"]:
+            print(f"    → {a['summary'][:80]}")

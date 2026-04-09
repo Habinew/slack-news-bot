@@ -53,9 +53,9 @@ def _build_blocks(global_briefing: str, korean_articles: list[dict], fetched_at:
         source = f"[{a['source']}] " if a.get("source") else ""
         summary_line = ""
         if a.get("summary"):
-            # summary에서 첫 100자 추출
-            snippet = a["summary"][:100].strip()
-            if snippet:
+            snippet = a["summary"][:120].strip()
+            # summary가 제목과 거의 같으면 스킵
+            if snippet and snippet != a["title"] and len(snippet) > 20:
                 summary_line = f"\n  _{snippet}_"
         blocks.append({
             "type": "section",
