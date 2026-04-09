@@ -39,9 +39,41 @@ def _is_recent(entry, hours: int = 48) -> bool:
     return pub_date > cutoff
 
 
+GOOGLE_NEWS_BOILERPLATE = "comprehensive up-to-date news coverage"
+
+
+def _resolve_google_news_url(google_url: str) -> str:
+    """Google News 리다이렉트 URL을 실제 기사 URL로 변환"""
+    try:
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        }
+        resp = requests.head(google_url, headers=headers, timeout=8, allow_redirects=True)
+        final_url = resp.url
+        # Google News 페이지가 아닌 실제 기사 URL인지 확인
+        if "news.google.com" not in final_url:
+            return final_url
+    except Exception:
+        pass
+
+    # HEAD가 안 되면 GET으로 시도
+    try:
+        resp = requests.get(google_url, headers=headers, timeout=8, allow_redirects=True)
+        if "news.google.com" not in resp.url:
+            return resp.url
+    except Exception:
+        pass
+
+    return google_url
+
+
 def _fetch_article_snippet(url: str, max_len: int = 200) -> str:
     """기사 URL에서 본문 일부를 추출"""
     try:
+        # Google News URL이면 실제 URL로 변환
+        if "news.google.com" in url:
+            url = _resolve_google_news_url(url)
+
         headers = {
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
         }
@@ -49,27 +81,23 @@ def _fetch_article_snippet(url: str, max_len: int = 200) -> str:
         resp.raise_for_status()
         text = resp.text
 
-        # meta description 추출 시도
-        meta_match = re.search(
+        # meta description 추출 시도 (여러 패턴)
+        for pattern in [
             r'<meta\s+(?:[^>]*?\s+)?(?:name|property)\s*=\s*["\'](?:description|og:description)["\'][^>]*?\s+content\s*=\s*["\']([^"\']+)["\']',
-            text, re.IGNORECASE
-        )
-        if not meta_match:
-            meta_match = re.search(
-                r'<meta\s+content\s*=\s*["\']([^"\']+)["\'][^>]*?\s+(?:name|property)\s*=\s*["\'](?:description|og:description)["\']',
-                text, re.IGNORECASE
-            )
-
-        if meta_match:
-            desc = html.unescape(meta_match.group(1)).strip()
-            if len(desc) > 20:  # 너무 짧은 description 무시
-                return desc[:max_len]
+            r'<meta\s+content\s*=\s*["\']([^"\']+)["\'][^>]*?\s+(?:name|property)\s*=\s*["\'](?:description|og:description)["\']',
+        ]:
+            meta_match = re.search(pattern, text, re.IGNORECASE)
+            if meta_match:
+                desc = html.unescape(meta_match.group(1)).strip()
+                # Google News 기본 문구 또는 너무 짧은 것 제외
+                if len(desc) > 30 and GOOGLE_NEWS_BOILERPLATE not in desc.lower():
+                    return desc[:max_len]
 
         # meta description이 없으면 <p> 태그에서 추출
         paragraphs = re.findall(r"<p[^>]*>(.+?)</p>", text, re.DOTALL)
         for p in paragraphs:
             clean = _clean_html(p)
-            if len(clean) > 40:  # 의미 있는 길이의 문단만
+            if len(clean) > 50 and GOOGLE_NEWS_BOILERPLATE not in clean.lower():
                 return clean[:max_len]
 
     except Exception:

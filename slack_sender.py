@@ -54,8 +54,12 @@ def _build_blocks(global_briefing: str, korean_articles: list[dict], fetched_at:
         summary_line = ""
         if a.get("summary"):
             snippet = a["summary"][:120].strip()
-            # summary가 제목과 거의 같으면 스킵
-            if snippet and snippet != a["title"] and len(snippet) > 20:
+            # 제목과 같거나, Google 기본 문구면 스킵
+            if (snippet
+                and snippet != a["title"]
+                and len(snippet) > 20
+                and "comprehensive up-to-date" not in snippet.lower()
+                and "google news" not in snippet.lower()):
                 summary_line = f"\n  _{snippet}_"
         blocks.append({
             "type": "section",
