@@ -51,11 +51,17 @@ def _build_blocks(global_briefing: str, korean_articles: list[dict], fetched_at:
     # 국내 기사 추가
     for a in korean_articles:
         source = f"[{a['source']}] " if a.get("source") else ""
+        summary_line = ""
+        if a.get("summary"):
+            # summary에서 첫 100자 추출
+            snippet = a["summary"][:100].strip()
+            if snippet:
+                summary_line = f"\n  _{snippet}_"
         blocks.append({
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"• {source}*{a['title']}*\n  <{a['link']}|기사 보기>",
+                "text": f"• {source}*{a['title']}*{summary_line}\n  <{a['link']}|기사 보기>",
             },
         })
 
