@@ -61,21 +61,8 @@ def _translated_summary(articles: list[dict]) -> str:
     """무료 Google Translate로 번역 브리핑"""
     lines = []
     for i, a in enumerate(articles, 1):
-        # 제목 번역
         kr_title = translate_to_korean(a["title"])
-
-        # 본문 요약 번역 (제목과 다른 내용일 때만)
-        snippet = ""
-        if a.get("summary"):
-            raw = a["summary"][:200].strip()
-            # summary가 제목과 거의 같으면 스킵
-            if raw.lower() != a["title"].lower() and len(raw) > 20:
-                snippet = translate_to_korean(raw)
-
-        lines.append(f"*{i}. [{a['source']}]*")
-        lines.append(f"   🇰🇷 {kr_title}")
-        if snippet:
-            lines.append(f"   📋 _{snippet}_")
+        lines.append(f"*{i}.* [{a['source']}] {kr_title}")
         lines.append(f"   <{a['link']}|원문 보기>")
         lines.append("")
 

@@ -51,21 +51,11 @@ def _build_blocks(global_briefing: str, korean_articles: list[dict], fetched_at:
     # 국내 기사 추가
     for a in korean_articles:
         source = f"[{a['source']}] " if a.get("source") else ""
-        summary_line = ""
-        if a.get("summary"):
-            snippet = a["summary"][:120].strip()
-            # 제목과 같거나, Google 기본 문구면 스킵
-            if (snippet
-                and snippet != a["title"]
-                and len(snippet) > 20
-                and "comprehensive up-to-date" not in snippet.lower()
-                and "google news" not in snippet.lower()):
-                summary_line = f"\n  _{snippet}_"
         blocks.append({
             "type": "section",
             "text": {
                 "type": "mrkdwn",
-                "text": f"• {source}*{a['title']}*{summary_line}\n  <{a['link']}|기사 보기>",
+                "text": f"• {source}*{a['title']}*\n  <{a['link']}|기사 보기>",
             },
         })
 
